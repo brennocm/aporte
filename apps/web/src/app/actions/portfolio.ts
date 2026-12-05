@@ -186,8 +186,12 @@ export async function searchAssets(query: string): Promise<AvailableAsset[]> {
     if (!query || query.length < 2) return [];
 
     try {
+        // Seed only an empty catalog. Comparing against a fixed size re-seeded on every
+        // keystroke whenever the list had fewer entries, and server actions run one at a
+        // time per tab, so searches (and saving) queued behind each other.
+        // Settings → "Sincronizar Tickers" refreshes an existing catalog.
         const count = await prisma.availableAsset.count();
-        if (count < 140) { // Sync if database has fewer than expected assets
+        if (count === 0) {
             const { seedAvailableAssets } = await import("./seed-assets");
             await seedAvailableAssets();
         }

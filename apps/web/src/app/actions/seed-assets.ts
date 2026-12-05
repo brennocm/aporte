@@ -159,16 +159,16 @@ export async function seedAvailableAssets() {
         { ticker: "TSLA", name: "Tesla Inc." },
     ];
 
-    let processedCount = 0;
+    // One transaction instead of one write (and one fsync) per ticker.
+    await prisma.$transaction(
+        commonAssets.map((asset) =>
+            prisma.availableAsset.upsert({
+                where: { ticker: asset.ticker },
+                update: { name: asset.name },
+                create: asset,
+            })
+        )
+    );
 
-    for (const asset of commonAssets) {
-        await prisma.availableAsset.upsert({
-            where: { ticker: asset.ticker },
-            update: { name: asset.name },
-            create: asset,
-        });
-        processedCount++;
-    }
-
-    return { success: true, count: processedCount };
+    return { success: true, count: commonAssets.length };
 }

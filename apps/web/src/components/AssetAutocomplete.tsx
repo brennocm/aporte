@@ -33,25 +33,41 @@ export function AssetAutocomplete({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    const handleInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Search once typing pauses, and only let the latest request touch the state:
+    // an older response arriving late must not overwrite results or end "Buscando...".
+    const latestRequest = useRef(0);
+    const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => () => {
+        if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    }, []);
+
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
         onChange(val);
+        if (debounceTimer.current) clearTimeout(debounceTimer.current);
+        const request = ++latestRequest.current;
 
-        if (val.length >= 2) {
-            setLoading(true);
-            setIsOpen(true);
+        if (val.length < 2) {
+            setSuggestions([]);
+            setLoading(false);
+            setIsOpen(false);
+            return;
+        }
+
+        setLoading(true);
+        setIsOpen(true);
+        debounceTimer.current = setTimeout(async () => {
             try {
                 const results = await searchAssets(val);
-                setSuggestions(results);
+                if (request === latestRequest.current) setSuggestions(results);
             } catch (err) {
                 console.error("Autocomplete search error:", err);
+                if (request === latestRequest.current) setSuggestions([]);
             } finally {
-                setLoading(false);
+                if (request === latestRequest.current) setLoading(false);
             }
-        } else {
-            setSuggestions([]);
-            setIsOpen(false);
-        }
+        }, 250);
     };
 
     const handleSelect = (asset: { ticker: string; name: string }) => {
